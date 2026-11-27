@@ -5,7 +5,7 @@ A calm, editorial-style to-do board built with vanilla HTML, CSS, and JavaScript
 ## Features
 
 - Organize tasks across To do, In progress, and Done
-- Move tasks with drag-and-drop or the accessible status menu
+- Move tasks between columns with drag-and-drop
 - Add and delete tasks, with browser storage to keep them between visits
 - See task counts and completion progress at a glance
 - Switch between light and dark themes

@@ -1,11 +1,6 @@
 const STORAGE_KEY = "taskly-tasks";
 const THEME_KEY = "taskly-theme";
 const STATUSES = ["todo", "inprogress", "done"];
-const STATUS_LABELS = {
-  todo: "To do",
-  inprogress: "In progress",
-  done: "Done",
-};
 
 const taskForm = document.querySelector("#taskForm");
 const taskInput = document.querySelector("#taskInput");
@@ -63,17 +58,6 @@ function render() {
           <li class="task-card" data-id="${escapeHtml(task.id)}" data-status="${status}" draggable="true">
             <div class="task-card-content">
               <span class="task-card-text">${escapeHtml(task.text)}</span>
-              <label class="sr-only" for="status-${escapeHtml(task.id)}">Move ${escapeHtml(
-                task.text,
-              )}</label>
-              <select id="status-${escapeHtml(task.id)}" class="task-status" aria-label="Move ${escapeHtml(
-                task.text,
-              )}">
-                ${STATUSES.map(
-                  (option) =>
-                    `<option value="${option}"${option === status ? " selected" : ""}>${STATUS_LABELS[option]}</option>`,
-                ).join("")}
-              </select>
             </div>
             <button class="delete-task" type="button" aria-label="Delete ${escapeHtml(
               task.text,
@@ -140,15 +124,6 @@ taskForm.addEventListener("submit", (event) => {
   saveTasks();
   render();
   taskInput.focus();
-});
-
-board.addEventListener("change", (event) => {
-  if (!event.target.matches(".task-status")) {
-    return;
-  }
-
-  const card = event.target.closest(".task-card");
-  moveTask(card.dataset.id, event.target.value);
 });
 
 board.addEventListener("click", (event) => {

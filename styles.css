@@ -393,18 +393,6 @@ body[data-theme="dark"] .task-form button {
   text-decoration-color: var(--subtle);
 }
 
-.task-card select {
-  max-width: 100%;
-  margin-top: 9px;
-  padding: 3px 20px 3px 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--muted);
-  background-color: var(--surface);
-  font-size: 0.68rem;
-  cursor: pointer;
-}
-
 .delete-task {
   display: grid;
   width: 26px;
