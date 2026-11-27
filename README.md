@@ -1,20 +1,21 @@
 # Taskly
 
-A responsive to-do list built with vanilla HTML, CSS, and JavaScript.
+A calm, editorial-style to-do board built with vanilla HTML, CSS, and JavaScript.
 
 ## Features
 
-- Add, complete, and delete tasks
-- Filter by all, active, or completed tasks
-- Clear all completed tasks
-- Progress indicator
-- Automatic local browser storage
+- Organize tasks across To do, In progress, and Done
+- Move tasks with drag-and-drop or the accessible status menu
+- Add and delete tasks, with browser storage to keep them between visits
+- See task counts and completion progress at a glance
+- Switch between light and dark themes
+- Responsive layout for desktop and mobile
 
 ## Run locally
 
-Open `index.html` directly in a browser, or start a local server:
+Open `index.html` in a browser, or start a local server from this folder:
 
-```powers
+```powershell
 python -m http.server 8000
 ```
 

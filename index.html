@@ -3,49 +3,99 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#6c63ff" />
-    <title>Taskly - To Do List</title>
+    <meta name="theme-color" content="#f6f4ee" />
+    <title>Taskly — Make room for what matters</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <main class="app-shell">
-      <header class="app-header">
-        <div>
-          <p class="eyebrow">My tasks</p>
-          <h1>Today</h1>
-        </div>
-        <div class="progress" aria-label="Task progress">
-          <span id="progressCount">0 / 0</span>
-          <div class="progress-track">
-            <div id="progressBar" class="progress-bar"></div>
-          </div>
-        </div>
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Taskly home">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span>taskly<span class="brand-period">.</span></span>
+        </a>
+        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">
+          <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path>
+          </svg>
+          <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z"></path>
+          </svg>
+        </button>
       </header>
 
+      <section class="page-intro" aria-labelledby="pageTitle">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-line"></span> YOUR SPACE, IN GOOD ORDER</p>
+          <h1 id="pageTitle">Make room for<br /><em>what matters.</em></h1>
+          <p class="intro-copy">A little clarity goes a long way. Take it one task at a time.</p>
+        </div>
+        <div class="date-card">
+          <span class="date-label">TODAY</span>
+          <time id="todayDate"></time>
+          <span class="date-progress"><span id="progressCount">0 of 0</span> complete</span>
+        </div>
+      </section>
+
       <form id="taskForm" class="task-form" autocomplete="off">
-        <label class="sr-only" for="taskInput">New task</label>
+        <label class="sr-only" for="taskInput">Add a task to your to-do list</label>
+        <span class="input-plus" aria-hidden="true">+</span>
         <input
           id="taskInput"
           name="task"
           type="text"
-          placeholder="What needs to be done?"
+          placeholder="Add a task to your list…"
           maxlength="120"
           required
         />
-        <button type="submit" aria-label="Add task">Add</button>
+        <button type="submit">Add task <span aria-hidden="true">↗</span></button>
       </form>
 
-      <div class="filters" role="group" aria-label="Filter tasks">
-        <button class="filter active" type="button" data-filter="all">All</button>
-        <button class="filter" type="button" data-filter="active">Active</button>
-        <button class="filter" type="button" data-filter="completed">Completed</button>
-      </div>
+      <section class="board" aria-label="Task board">
+        <section class="board-column" data-status="todo" aria-labelledby="todoHeading">
+          <header class="column-header">
+            <div class="column-title">
+              <span class="column-dot dot-todo"></span>
+              <h2 id="todoHeading">To do</h2>
+              <span class="column-count" data-count="todo">0</span>
+            </div>
+            <span class="column-caption">UP NEXT</span>
+          </header>
+          <ul class="task-list" data-list="todo" aria-label="To do tasks" aria-live="polite"></ul>
+          <p class="column-empty" data-empty="todo">A fresh start. Add a task above.</p>
+        </section>
 
-      <ul id="taskList" class="task-list" aria-live="polite"></ul>
+        <section class="board-column" data-status="inprogress" aria-labelledby="progressHeading">
+          <header class="column-header">
+            <div class="column-title">
+              <span class="column-dot dot-progress"></span>
+              <h2 id="progressHeading">In progress</h2>
+              <span class="column-count" data-count="inprogress">0</span>
+            </div>
+            <span class="column-caption">IN MOTION</span>
+          </header>
+          <ul class="task-list" data-list="inprogress" aria-label="Tasks in progress" aria-live="polite"></ul>
+          <p class="column-empty" data-empty="inprogress">Move a task here when you begin.</p>
+        </section>
+
+        <section class="board-column" data-status="done" aria-labelledby="doneHeading">
+          <header class="column-header">
+            <div class="column-title">
+              <span class="column-dot dot-done"></span>
+              <h2 id="doneHeading">Done</h2>
+              <span class="column-count" data-count="done">0</span>
+            </div>
+            <span class="column-caption">WELL DONE</span>
+          </header>
+          <ul class="task-list" data-list="done" aria-label="Completed tasks" aria-live="polite"></ul>
+          <p class="column-empty" data-empty="done">Your wins will show up here.</p>
+        </section>
+      </section>
 
       <footer class="app-footer">
-        <span id="itemsLeft">0 tasks left</span>
-        <button id="clearCompleted" type="button">Clear completed</button>
+        <span><span class="footer-mark" aria-hidden="true">✳</span> <span id="itemsLeft">0 tasks left</span></span>
+        <button id="clearCompleted" type="button" disabled>Clear completed</button>
       </footer>
     </main>
 

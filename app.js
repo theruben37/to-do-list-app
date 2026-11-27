@@ -1,21 +1,41 @@
 const STORAGE_KEY = "taskly-tasks";
+const THEME_KEY = "taskly-theme";
+const STATUSES = ["todo", "inprogress", "done"];
+const STATUS_LABELS = {
+  todo: "To do",
+  inprogress: "In progress",
+  done: "Done",
+};
 
 const taskForm = document.querySelector("#taskForm");
 const taskInput = document.querySelector("#taskInput");
-const taskList = document.querySelector("#taskList");
-const filters = document.querySelectorAll(".filter");
+const board = document.querySelector(".board");
 const clearCompletedButton = document.querySelector("#clearCompleted");
 const itemsLeft = document.querySelector("#itemsLeft");
 const progressCount = document.querySelector("#progressCount");
-const progressBar = document.querySelector("#progressBar");
+const themeToggle = document.querySelector("#themeToggle");
+const todayDate = document.querySelector("#todayDate");
 
 let tasks = loadTasks();
-let activeFilter = "all";
 
 function loadTasks() {
   try {
     const savedTasks = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return Array.isArray(savedTasks) ? savedTasks : [];
+    if (!Array.isArray(savedTasks)) {
+      return [];
+    }
+
+    return savedTasks
+      .filter((task) => task && typeof task.id === "string" && typeof task.text === "string")
+      .map((task) => ({
+        id: task.id,
+        text: task.text,
+        status: STATUSES.includes(task.status)
+          ? task.status
+          : task.completed
+            ? "done"
+            : "todo",
+      }));
   } catch {
     return [];
   }
@@ -25,16 +45,6 @@ function saveTasks() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
 }
 
-function getVisibleTasks() {
-  if (activeFilter === "active") {
-    return tasks.filter((task) => !task.completed);
-  }
-  if (activeFilter === "completed") {
-    return tasks.filter((task) => task.completed);
-  }
-  return tasks;
-}
-
 function escapeHtml(value) {
   const element = document.createElement("div");
   element.textContent = value;
@@ -42,35 +52,29 @@ function escapeHtml(value) {
 }
 
 function render() {
-  const visibleTasks = getVisibleTasks();
+  STATUSES.forEach((status) => {
+    const statusTasks = tasks.filter((task) => task.status === status);
+    const list = document.querySelector(`[data-list="${status}"]`);
+    const column = document.querySelector(`[data-status="${status}"]`);
 
-  if (visibleTasks.length === 0) {
-    const messages = {
-      all: ["Nothing here yet", "Add your first task above."],
-      active: ["You're all caught up", "No active tasks remain."],
-      completed: ["No completed tasks", "Finished tasks will appear here."],
-    };
-    const [title, message] = messages[activeFilter];
-
-    taskList.innerHTML = `
-      <li class="empty-state">
-        <div>
-          <strong>${title}</strong>
-          <span>${message}</span>
-        </div>
-      </li>
-    `;
-  } else {
-    taskList.innerHTML = visibleTasks
+    list.innerHTML = statusTasks
       .map(
         (task) => `
-          <li class="task-item${task.completed ? " completed" : ""}" data-id="${task.id}">
-            <input class="task-check" type="checkbox" ${
-              task.completed ? "checked" : ""
-            } aria-label="Mark ${escapeHtml(task.text)} as ${
-              task.completed ? "active" : "completed"
-            }" />
-            <span class="task-text">${escapeHtml(task.text)}</span>
+          <li class="task-card" data-id="${escapeHtml(task.id)}" data-status="${status}" draggable="true">
+            <div class="task-card-content">
+              <span class="task-card-text">${escapeHtml(task.text)}</span>
+              <label class="sr-only" for="status-${escapeHtml(task.id)}">Move ${escapeHtml(
+                task.text,
+              )}</label>
+              <select id="status-${escapeHtml(task.id)}" class="task-status" aria-label="Move ${escapeHtml(
+                task.text,
+              )}">
+                ${STATUSES.map(
+                  (option) =>
+                    `<option value="${option}"${option === status ? " selected" : ""}>${STATUS_LABELS[option]}</option>`,
+                ).join("")}
+              </select>
+            </div>
             <button class="delete-task" type="button" aria-label="Delete ${escapeHtml(
               task.text,
             )}">&times;</button>
@@ -78,16 +82,41 @@ function render() {
         `,
       )
       .join("");
+
+    column.classList.toggle("has-tasks", statusTasks.length > 0);
+    column.querySelector("[data-count]").textContent = statusTasks.length;
+  });
+
+  const completedCount = tasks.filter((task) => task.status === "done").length;
+  const remainingCount = tasks.length - completedCount;
+  progressCount.textContent = `${completedCount} of ${tasks.length}`;
+  itemsLeft.textContent = `${remainingCount} ${remainingCount === 1 ? "task" : "tasks"} left`;
+  clearCompletedButton.disabled = completedCount === 0;
+}
+
+function moveTask(id, status) {
+  if (!STATUSES.includes(status)) {
+    return;
   }
 
-  const completedCount = tasks.filter((task) => task.completed).length;
-  const activeCount = tasks.length - completedCount;
-  const progress = tasks.length === 0 ? 0 : (completedCount / tasks.length) * 100;
+  const task = tasks.find((entry) => entry.id === id);
+  if (!task || task.status === status) {
+    return;
+  }
 
-  itemsLeft.textContent = `${activeCount} ${activeCount === 1 ? "task" : "tasks"} left`;
-  progressCount.textContent = `${completedCount} / ${tasks.length}`;
-  progressBar.style.width = `${progress}%`;
-  clearCompletedButton.disabled = completedCount === 0;
+  task.status = status;
+  saveTasks();
+  render();
+}
+
+function setTheme(theme) {
+  document.body.dataset.theme = theme;
+  const isDark = theme === "dark";
+  themeToggle.setAttribute(
+    "aria-label",
+    `Switch to ${isDark ? "light" : "dark"} mode`,
+  );
+  localStorage.setItem(THEME_KEY, theme);
 }
 
 taskForm.addEventListener("submit", (event) => {
@@ -104,7 +133,7 @@ taskForm.addEventListener("submit", (event) => {
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     text,
-    completed: false,
+    status: "todo",
   });
 
   taskInput.value = "";
@@ -113,44 +142,91 @@ taskForm.addEventListener("submit", (event) => {
   taskInput.focus();
 });
 
-taskList.addEventListener("change", (event) => {
-  if (!event.target.matches(".task-check")) {
+board.addEventListener("change", (event) => {
+  if (!event.target.matches(".task-status")) {
     return;
   }
 
-  const item = event.target.closest(".task-item");
-  const task = tasks.find((entry) => entry.id === item.dataset.id);
-  if (task) {
-    task.completed = event.target.checked;
-    saveTasks();
-    render();
-  }
+  const card = event.target.closest(".task-card");
+  moveTask(card.dataset.id, event.target.value);
 });
 
-taskList.addEventListener("click", (event) => {
+board.addEventListener("click", (event) => {
   if (!event.target.matches(".delete-task")) {
     return;
   }
 
-  const item = event.target.closest(".task-item");
-  tasks = tasks.filter((task) => task.id !== item.dataset.id);
+  const card = event.target.closest(".task-card");
+  tasks = tasks.filter((task) => task.id !== card.dataset.id);
   saveTasks();
   render();
 });
 
-filters.forEach((filterButton) => {
-  filterButton.addEventListener("click", () => {
-    activeFilter = filterButton.dataset.filter;
-    filters.forEach((button) => button.classList.remove("active"));
-    filterButton.classList.add("active");
-    render();
-  });
+board.addEventListener("dragstart", (event) => {
+  const card = event.target.closest(".task-card");
+  if (!card) {
+    return;
+  }
+
+  event.dataTransfer.setData("text/plain", card.dataset.id);
+  event.dataTransfer.effectAllowed = "move";
+  requestAnimationFrame(() => card.classList.add("is-dragging"));
+});
+
+board.addEventListener("dragend", (event) => {
+  const card = event.target.closest(".task-card");
+  if (card) {
+    card.classList.remove("is-dragging");
+  }
+  board.querySelectorAll(".drag-over").forEach((column) => column.classList.remove("drag-over"));
+});
+
+board.addEventListener("dragover", (event) => {
+  const column = event.target.closest(".board-column");
+  if (!column) {
+    return;
+  }
+
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "move";
+  column.classList.add("drag-over");
+});
+
+board.addEventListener("dragleave", (event) => {
+  const column = event.target.closest(".board-column");
+  if (column && !column.contains(event.relatedTarget)) {
+    column.classList.remove("drag-over");
+  }
+});
+
+board.addEventListener("drop", (event) => {
+  const column = event.target.closest(".board-column");
+  if (!column) {
+    return;
+  }
+
+  event.preventDefault();
+  moveTask(event.dataTransfer.getData("text/plain"), column.dataset.status);
+  column.classList.remove("drag-over");
+});
+
+themeToggle.addEventListener("click", () => {
+  const nextTheme = document.body.dataset.theme === "dark" ? "light" : "dark";
+  setTheme(nextTheme);
 });
 
 clearCompletedButton.addEventListener("click", () => {
-  tasks = tasks.filter((task) => !task.completed);
+  tasks = tasks.filter((task) => task.status !== "done");
   saveTasks();
   render();
 });
 
+todayDate.dateTime = new Date().toISOString().slice(0, 10);
+todayDate.textContent = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+}).format(new Date());
+
+setTheme(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light");
 render();
