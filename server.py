@@ -113,7 +113,8 @@ class TaskHandler(BaseHTTPRequestHandler):
 
     def current_user(self, db):
         return db.execute(
-            "SELECT users.id, users.username FROM sessions JOIN users ON users.id = sessions.user_id "
+            "SELECT users.id, users.username, users.created_at FROM sessions "
+            "JOIN users ON users.id = sessions.user_id "
             "WHERE token_hash = ? AND expires_at > ?",
             (token_hash(self.session_token()), int(time.time())),
         ).fetchone()
@@ -138,6 +139,8 @@ class TaskHandler(BaseHTTPRequestHandler):
 
     def authenticate(self, db, payload):
         action = payload.get("action")
+        if action == "changePassword":
+            return self.change_password(db, payload)
         if action == "logout":
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(self.session_token()),))
             return 200, {"username": None}, f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
@@ -155,7 +158,8 @@ class TaskHandler(BaseHTTPRequestHandler):
             salt = secrets.token_bytes(16)
             digest = password_hash(password, salt)
             cursor = db.execute(
-                "INSERT INTO users (username, salt, password_hash) VALUES (?, ?, ?) "
+                "INSERT INTO users (username, salt, password_hash, created_at) "
+                "VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) "
                 "ON CONFLICT(username) DO NOTHING",
                 (username, salt, digest),
             )
@@ -170,6 +174,10 @@ class TaskHandler(BaseHTTPRequestHandler):
             if user is None or not hmac.compare_digest(digest, user["password_hash"]):
                 return 401, {"error": "Username or password is incorrect."}, None
             user_id = user["id"]
+            db.execute("BEGIN IMMEDIATE")
+            latest = db.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+            if latest is None or not hmac.compare_digest(digest, latest["password_hash"]):
+                return 401, {"error": "Username or password is incorrect."}, None
 
         token = secrets.token_urlsafe(32)
         now = int(time.time())
@@ -181,7 +189,36 @@ class TaskHandler(BaseHTTPRequestHandler):
             (token_hash(token), user_id, now + SESSION_SECONDS),
         )
         cookie = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_SECONDS}"
-        return 200, {"username": username}, cookie
+        account = db.execute("SELECT username, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        return 200, dict(account), cookie
+
+    def change_password(self, db, payload):
+        user = self.current_user(db)
+        if user is None:
+            return 401, {"error": "Sign in again to change your password."}, None
+        current = payload.get("currentPassword")
+        replacement = payload.get("newPassword")
+        if not all(isinstance(value, str) and 8 <= len(value) <= 128 for value in (current, replacement)):
+            return 400, {"error": "Use passwords with 8 to 128 characters."}, None
+        if current == replacement:
+            return 400, {"error": "Choose a different new password."}, None
+        password = db.execute("SELECT salt, password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if not hmac.compare_digest(password_hash(current, password["salt"]), password["password_hash"]):
+            return 403, {"error": "Your current password is incorrect."}, None
+        salt = secrets.token_bytes(16)
+        cursor = db.execute(
+            "UPDATE users SET salt = ?, password_hash = ? WHERE id = ? AND password_hash = ? "
+            "AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?)",
+            (salt, password_hash(replacement, salt), user["id"], password["password_hash"],
+             token_hash(self.session_token()), int(time.time())),
+        )
+        if cursor.rowcount == 0:
+            return 409, {"error": "Your account changed. Reload the page and try again."}, None
+        db.execute(
+            "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
+            (user["id"], token_hash(self.session_token())),
+        )
+        return 200, {"updated": True}, None
 
     def valid_host(self):
         host = self.headers.get("Host", "").split(":")[0].lower()
@@ -193,6 +230,23 @@ class TaskHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid_host():
             return
+        if self.path == "/api/history":
+            try:
+                with closing(connect()) as db:
+                    user = self.current_user(db)
+                    if user is None:
+                        self.send_json(401, {"error": "Sign in to access your history."})
+                        return
+                    events = db.execute(
+                        "SELECT text, action, status, occurred_at FROM task_history "
+                        "WHERE user_id = ? ORDER BY id DESC",
+                        (user["id"],),
+                    ).fetchall()
+            except sqlite3.Error:
+                self.send_json(500, {"error": "Could not load task history."})
+                return
+            self.send_json(200, [dict(event) for event in events])
+            return
         if self.path == "/api/session":
             try:
                 with closing(connect()) as db:
@@ -200,7 +254,8 @@ class TaskHandler(BaseHTTPRequestHandler):
             except sqlite3.Error:
                 self.send_json(500, {"error": "Could not load the current session."})
                 return
-            self.send_json(200, {"username": user["username"] if user else None})
+            self.send_json(200, {"username": user["username"], "created_at": user["created_at"]}
+                           if user else {"username": None})
             return
         if self.path == "/api/tasks":
             self.send_tasks()
@@ -248,8 +303,10 @@ def initialize_database():
         db.execute("BEGIN IMMEDIATE")
         db.execute(
             "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, "
-            "salt BLOB NOT NULL, password_hash BLOB NOT NULL)"
+            "salt BLOB NOT NULL, password_hash BLOB NOT NULL, created_at TEXT)"
         )
+        if "created_at" not in {row["name"] for row in db.execute("PRAGMA table_info(users)")}:
+            db.execute("ALTER TABLE users ADD COLUMN created_at TEXT")
         db.execute(
             "CREATE TABLE IF NOT EXISTS sessions (token_hash BLOB PRIMARY KEY, "
             "user_id INTEGER NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL)"
@@ -267,6 +324,37 @@ def initialize_database():
         if migrate_tasks:
             db.execute("INSERT INTO tasks (id, text, status) SELECT id, text, status FROM legacy_tasks ORDER BY rowid")
             db.execute("DROP TABLE legacy_tasks")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS task_history ("
+            "id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), "
+            "text TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL, "
+            "occurred_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))"
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS task_history_user ON task_history (user_id, id)")
+        db.execute("""
+            CREATE TRIGGER IF NOT EXISTS task_history_added AFTER INSERT ON tasks
+            WHEN NEW.user_id IS NOT NULL
+            BEGIN
+                INSERT INTO task_history (user_id, text, action, status)
+                VALUES (NEW.user_id, NEW.text, 'added', NEW.status);
+            END
+        """)
+        db.execute("""
+            CREATE TRIGGER IF NOT EXISTS task_history_moved AFTER UPDATE OF status ON tasks
+            WHEN NEW.user_id IS NOT NULL AND NEW.status <> OLD.status
+            BEGIN
+                INSERT INTO task_history (user_id, text, action, status)
+                VALUES (NEW.user_id, NEW.text, 'moved', NEW.status);
+            END
+        """)
+        db.execute("""
+            CREATE TRIGGER IF NOT EXISTS task_history_removed AFTER DELETE ON tasks
+            WHEN OLD.user_id IS NOT NULL
+            BEGIN
+                INSERT INTO task_history (user_id, text, action, status)
+                VALUES (OLD.user_id, OLD.text, 'removed', OLD.status);
+            END
+        """)
 
 
 def main():

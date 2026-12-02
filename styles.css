@@ -436,9 +436,121 @@ body[data-theme="dark"] .task-form button {
   font-size: 0.78rem;
 }
 
-.footer-mark {
-  margin-right: 5px;
+.task-history {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.task-history summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.task-history h2 {
+  margin: 1rem 0 0.4rem;
+  font-size: 0.9rem;
+}
+
+.task-history ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.task-history li + li {
+  margin-top: 0.35rem;
+}
+
+.history-month-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0.8rem 0 0.4rem;
+  max-width: 24rem;
+}
+
+.history-month-controls h2 {
+  margin: 0;
+}
+
+.history-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 24rem;
+  text-align: center;
+}
+
+.history-calendar span {
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.history-calendar button,
+.history-month-controls button {
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.history-month-controls button {
+  min-width: 2rem;
+}
+
+.history-calendar button[aria-current="date"] {
+  border-color: var(--blue);
+}
+
+.history-calendar button[aria-pressed="true"] {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+  font-weight: 700;
+}
+
+.history-calendar button.has-activity::after {
+  content: "";
+  display: block;
+  width: 4px;
+  height: 4px;
+  margin: 1px auto 0;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
+#historyStatus:empty {
+  display: none;
+}
+
+.footer-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.footer-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.footer-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
   color: var(--blue);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .app-footer button {
@@ -568,6 +680,8 @@ body[data-theme="dark"] .task-form button {
   gap: 0.75rem;
 }
 
+.profile-panel input,
+.profile-panel button,
 .account-panel input,
 .account-panel button,
 .account-bar button {
@@ -582,6 +696,68 @@ body[data-theme="dark"] .task-form button {
 #accountSubmit {
   background: var(--blue-soft);
   color: var(--blue-dark);
+}
+
+#activeUsername {
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-weight: 600;
+}
+
+.profile-panel {
+  max-width: 24rem;
+  margin: 0.75rem 0 0 auto;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.profile-panel h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.profile-panel dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.profile-panel dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-panel details {
+  margin-top: 1rem;
+}
+
+.profile-panel summary {
+  cursor: pointer;
+}
+
+.profile-panel form {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+#passwordStatus:empty {
+  display: none;
+}
+
+.password-visibility {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.profile-panel .task-history h2 {
+  font-size: 0.9rem;
 }
 
 .account-bar {

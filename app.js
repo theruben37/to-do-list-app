@@ -7,6 +7,8 @@ const taskInput = document.querySelector("#taskInput");
 const board = document.querySelector(".board");
 const clearCompletedButton = document.querySelector("#clearCompleted");
 const itemsLeft = document.querySelector("#itemsLeft");
+const itemsInProgress = document.querySelector("#itemsInProgress");
+const itemsDone = document.querySelector("#itemsDone");
 const progressCount = document.querySelector("#progressCount");
 const themeToggle = document.querySelector("#themeToggle");
 const todayDate = document.querySelector("#todayDate");
@@ -20,12 +22,40 @@ const accountSubmit = document.querySelector("#accountSubmit");
 const accountMode = document.querySelector("#accountMode");
 const usernameInput = document.querySelector("#username");
 const passwordInput = document.querySelector("#password");
+const showLoginPassword = document.querySelector("#showLoginPassword");
 const accountStatus = document.querySelector("#accountStatus");
 const sessionStatus = document.querySelector("#sessionStatus");
 const taskWorkspace = document.querySelector("#taskWorkspace");
 const activeUsername = document.querySelector("#activeUsername");
+const profilePanel = document.querySelector("#profilePanel");
+const profileUsername = document.querySelector("#profileUsername");
+const profileCreated = document.querySelector("#profileCreated");
+const passwordPanel = document.querySelector("#passwordPanel");
+const passwordForm = document.querySelector("#passwordForm");
+const passwordStatus = document.querySelector("#passwordStatus");
+const currentPassword = document.querySelector("#currentPassword");
+const newPassword = document.querySelector("#newPassword");
+const showPasswords = document.querySelector("#showPasswords");
 const signOut = document.querySelector("#signOut");
 const importTasks = document.querySelector("#importTasks");
+const taskHistory = document.querySelector("#taskHistory");
+const historyStatus = document.querySelector("#historyStatus");
+const historyEntries = document.querySelector("#historyEntries");
+const historyCalendar = document.querySelector("#historyCalendar");
+const historyMonth = document.querySelector("#historyMonth");
+const historyDay = document.querySelector("#historyDay");
+const previousHistoryMonth = document.querySelector("#previousHistoryMonth");
+const nextHistoryMonth = document.querySelector("#nextHistoryMonth");
+const historyDate = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
+const historyTime = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+const monthFormat = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+const statusNames = { todo: "To do", inprogress: "In progress", done: "Done" };
+let historyRequest = 0;
+let historyDays = new Map();
+let selectedHistoryDate = new Date();
+let visibleHistoryMonth = selectedHistoryDate;
+let historyLoaded = false;
 let creatingAccount = false;
 let tasks = [];
 let ready = false;
@@ -75,11 +105,135 @@ function showSignedOut(message = "") {
   render();
   taskInput.value = "";
   activeUsername.textContent = "";
+  activeUsername.setAttribute("aria-expanded", "false");
+  profilePanel.hidden = true;
+  profileUsername.textContent = "";
+  profileCreated.textContent = "";
+  passwordPanel.open = false;
+  passwordForm.reset();
+  passwordStatus.textContent = "";
   storageStatus.textContent = "";
+  historyRequest += 1;
+  taskHistory.open = false;
+  historyDays.clear();
+  historyLoaded = false;
+  selectedHistoryDate = new Date();
+  visibleHistoryMonth = selectedHistoryDate;
+  historyCalendar.replaceChildren();
+  historyEntries.replaceChildren();
+  historyStatus.textContent = "";
   taskWorkspace.hidden = true;
   accountPanel.hidden = false;
   accountStatus.textContent = message;
 }
+
+function renderHistoryDay() {
+  const day = historyDate.format(selectedHistoryDate);
+  historyDay.textContent = day;
+  historyEntries.replaceChildren();
+  const events = historyDays.get(day) || [];
+  for (const event of events) {
+    const descriptions = {
+      added: "Added",
+      moved: `Moved to ${statusNames[event.status]}`,
+      removed: "Removed",
+    };
+    const entry = document.createElement("li");
+    const time = document.createElement("time");
+    time.dateTime = event.occurred_at;
+    time.textContent = historyTime.format(new Date(event.occurred_at));
+    entry.append(time, ` · ${descriptions[event.action]} · ${event.text}`);
+    historyEntries.append(entry);
+  }
+  if (historyLoaded) {
+    historyStatus.textContent = events.length ? "" : "No task activity on this day.";
+  }
+}
+
+function renderHistoryCalendar() {
+  const year = visibleHistoryMonth.getFullYear();
+  const month = visibleHistoryMonth.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const dayCount = new Date(year, month + 1, 0).getDate();
+  const today = historyDate.format(new Date());
+  const selected = historyDate.format(selectedHistoryDate);
+  historyMonth.textContent = monthFormat.format(firstDay);
+  historyCalendar.replaceChildren();
+
+  for (let weekday = 0; weekday < 7; weekday += 1) {
+    const label = document.createElement("span");
+    label.textContent = weekdayFormat.format(new Date(2024, 0, weekday + 1));
+    historyCalendar.append(label);
+  }
+  for (let blank = 0; blank < (firstDay.getDay() + 6) % 7; blank += 1) {
+    const spacer = document.createElement("span");
+    spacer.setAttribute("aria-hidden", "true");
+    historyCalendar.append(spacer);
+  }
+  for (let day = 1; day <= dayCount; day += 1) {
+    const date = new Date(year, month, day);
+    const label = historyDate.format(date);
+    const hasActivity = historyDays.has(label);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = day;
+    button.setAttribute("aria-label", hasActivity ? `${label}, task activity` : label);
+    button.setAttribute("aria-pressed", String(label === selected));
+    if (label === today) button.setAttribute("aria-current", "date");
+    button.classList.toggle("has-activity", hasActivity);
+    button.addEventListener("click", () => {
+      historyCalendar.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-pressed", "true");
+      selectedHistoryDate = date;
+      renderHistoryDay();
+    });
+    historyCalendar.append(button);
+  }
+}
+
+function changeHistoryMonth(offset) {
+  visibleHistoryMonth = new Date(visibleHistoryMonth.getFullYear(), visibleHistoryMonth.getMonth() + offset, 1);
+  selectedHistoryDate = visibleHistoryMonth;
+  renderHistoryCalendar();
+  renderHistoryDay();
+}
+
+previousHistoryMonth.addEventListener("click", () => changeHistoryMonth(-1));
+nextHistoryMonth.addEventListener("click", () => changeHistoryMonth(1));
+
+async function loadHistory() {
+  const requestId = ++historyRequest;
+  historyStatus.textContent = "Loading task history…";
+  try {
+    const events = await request("/api/history");
+    if (requestId !== historyRequest) return;
+
+    historyDays = new Map();
+    for (const event of events) {
+      const day = historyDate.format(new Date(event.occurred_at));
+      if (!historyDays.has(day)) historyDays.set(day, []);
+      historyDays.get(day).push(event);
+    }
+    historyLoaded = true;
+    renderHistoryCalendar();
+    renderHistoryDay();
+  } catch (error) {
+    if (requestId !== historyRequest) return;
+    if (error.status === 401) {
+      showSignedOut("Your session expired. Sign in again.");
+    } else {
+      historyStatus.textContent = "Could not load task history. Reopen it to try again.";
+    }
+  }
+}
+
+taskHistory.addEventListener("toggle", () => {
+  if (taskHistory.open) {
+    renderHistoryCalendar();
+    renderHistoryDay();
+    loadHistory();
+  }
+});
 
 async function saveTaskChange(operation) {
   if (!ready || pending) {
@@ -93,6 +247,7 @@ async function saveTaskChange(operation) {
   try {
     tasks = await request("/api/tasks", operation);
     render();
+    if (taskHistory.open) loadHistory();
     return true;
   } catch (error) {
     if (error.status === 401) {
@@ -109,10 +264,19 @@ async function saveTaskChange(operation) {
   }
 }
 
-async function showBoard(username) {
+async function showBoard({ username, created_at }) {
   accountPanel.hidden = true;
   taskWorkspace.hidden = false;
   activeUsername.textContent = username;
+  profileUsername.textContent = username;
+  if (created_at) {
+    const creationDate = document.createElement("time");
+    creationDate.dateTime = created_at;
+    creationDate.textContent = historyDate.format(new Date(created_at));
+    profileCreated.replaceChildren(creationDate);
+  } else {
+    profileCreated.textContent = "Date wasn’t recorded";
+  }
   importTasks.hidden = loadTasks().length === 0;
   signOut.disabled = true;
   addTaskButton.disabled = true;
@@ -134,10 +298,10 @@ async function showBoard(username) {
 
 async function initializeSession() {
   try {
-    const { username } = await request("/api/session");
+    const account = await request("/api/session");
     sessionStatus.textContent = "";
-    if (username) {
-      await showBoard(username);
+    if (account.username) {
+      await showBoard(account);
     } else {
       showSignedOut();
     }
@@ -152,10 +316,16 @@ function setAccountMode(signup) {
   accountSubmit.textContent = creatingAccount ? "Create account" : "Sign in";
   accountMode.textContent = creatingAccount ? "Back to sign in" : "Create an account";
   passwordInput.autocomplete = creatingAccount ? "new-password" : "current-password";
+  showLoginPassword.checked = false;
+  passwordInput.type = "password";
   accountStatus.textContent = "";
 }
 
 accountMode.addEventListener("click", () => setAccountMode(!creatingAccount));
+
+showLoginPassword.addEventListener("change", () => {
+  passwordInput.type = showLoginPassword.checked ? "text" : "password";
+});
 
 accountForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -164,19 +334,70 @@ accountForm.addEventListener("submit", async (event) => {
   accountMode.disabled = true;
   accountStatus.textContent = "";
   try {
-    const { username } = await request("/api/session", {
+    const account = await request("/api/session", {
       action: creatingAccount ? "signup" : "login",
       username: usernameInput.value,
       password: passwordInput.value,
     });
     passwordInput.value = "";
     setAccountMode(false);
-    await showBoard(username);
+    await showBoard(account);
   } catch (error) {
     accountStatus.textContent = error.message;
   } finally {
     accountSubmit.disabled = false;
     accountMode.disabled = false;
+  }
+});
+
+activeUsername.addEventListener("click", () => {
+  profilePanel.hidden = !profilePanel.hidden;
+  activeUsername.setAttribute("aria-expanded", String(!profilePanel.hidden));
+  if (profilePanel.hidden) {
+    passwordForm.reset();
+    passwordPanel.open = false;
+  } else if (taskHistory.open) {
+    loadHistory();
+  }
+});
+
+showPasswords.addEventListener("change", () => {
+  currentPassword.type = newPassword.type = showPasswords.checked ? "text" : "password";
+});
+
+passwordForm.addEventListener("reset", () => {
+  currentPassword.type = newPassword.type = "password";
+});
+
+passwordPanel.addEventListener("toggle", () => {
+  if (!passwordPanel.open) passwordForm.reset();
+});
+
+passwordForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = passwordForm.querySelector("button");
+  if (submit.disabled) return;
+  submit.disabled = true;
+  passwordStatus.textContent = "";
+  const username = profileUsername.textContent;
+  try {
+    await request("/api/session", {
+      action: "changePassword",
+      currentPassword: currentPassword.value,
+      newPassword: newPassword.value,
+    });
+    if (profileUsername.textContent !== username) return;
+    passwordForm.reset();
+    passwordStatus.textContent = "Password updated. Other sessions were signed out.";
+  } catch (error) {
+    if (profileUsername.textContent !== username) return;
+    if (error.status === 401) {
+      showSignedOut(error.message);
+    } else {
+      passwordStatus.textContent = error.message;
+    }
+  } finally {
+    submit.disabled = false;
   }
 });
 
@@ -213,8 +434,10 @@ function escapeHtml(value) {
 }
 
 function render() {
+  const counts = {};
   STATUSES.forEach((status) => {
     const statusTasks = tasks.filter((task) => task.status === status);
+    counts[status] = statusTasks.length;
     const list = document.querySelector(`[data-list="${status}"]`);
     const column = document.querySelector(`[data-status="${status}"]`);
 
@@ -237,10 +460,12 @@ function render() {
     column.querySelector("[data-count]").textContent = statusTasks.length;
   });
 
-  const completedCount = tasks.filter((task) => task.status === "done").length;
+  const completedCount = counts.done;
   const remainingCount = tasks.length - completedCount;
   progressCount.textContent = `${completedCount} of ${tasks.length}`;
   itemsLeft.textContent = `${remainingCount} ${remainingCount === 1 ? "task" : "tasks"} left`;
+  itemsInProgress.textContent = `${counts.inprogress} in progress`;
+  itemsDone.textContent = `${completedCount} done`;
   clearCompletedButton.disabled = completedCount === 0;
 }
 

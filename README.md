@@ -9,6 +9,10 @@ A calm, editorial-style to-do board built with vanilla HTML, CSS, and JavaScript
 - Add and delete tasks, with SQLite storage to keep them between visits
 - Create an account and sign in to a private task board
 - Stay signed in for 30 days or until you sign out
+- Open your account from the username button to see account details, view task
+  history, or change your password. Creation dates are recorded for new accounts.
+- Select a day in the task history calendar in your account panel. History records additions,
+  status changes, and removals from the time this feature is installed.
 - See task counts and completion progress at a glance
 - Switch between light and dark themes
 - Responsive layout for desktop and mobile
