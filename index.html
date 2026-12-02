@@ -26,6 +26,28 @@
         </button>
       </header>
 
+      <p id="sessionStatus" role="status">Checking your session…</p>
+      <section id="accountPanel" class="account-panel" aria-labelledby="accountTitle" hidden>
+        <h1 id="accountTitle">Sign in</h1>
+        <form id="accountForm">
+          <label for="username">Username</label>
+          <input id="username" autocomplete="username" required pattern="[a-zA-Z0-9_]{3,32}"
+            title="Use 3 to 32 letters, numbers, or underscores." />
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" required
+            minlength="8" maxlength="128" />
+          <button id="accountSubmit" type="submit">Sign in</button>
+          <button id="accountMode" type="button">Create an account</button>
+        </form>
+        <p id="accountStatus" role="status"></p>
+      </section>
+
+      <div id="taskWorkspace" hidden>
+      <div class="account-bar">
+        <span id="activeUsername"></span>
+        <button id="importTasks" type="button" hidden>Import browser tasks</button>
+        <button id="signOut" type="button">Sign out</button>
+      </div>
       <section class="page-intro" aria-labelledby="pageTitle">
         <div>
           <p class="eyebrow"><span class="eyebrow-line"></span> YOUR SPACE, IN GOOD ORDER</p>
@@ -52,6 +74,7 @@
         />
         <button type="submit">Add task <span aria-hidden="true">↗</span></button>
       </form>
+      <p id="storageStatus" role="status"></p>
 
       <section class="board" aria-label="Task board">
         <section class="board-column" data-status="todo" aria-labelledby="todoHeading">
@@ -98,6 +121,7 @@
         <span><span class="footer-mark" aria-hidden="true">✳</span> <span id="itemsLeft">0 tasks left</span></span>
         <button id="clearCompleted" type="button" disabled>Clear completed</button>
       </footer>
+      </div>
     </main>
 
     <script src="app.js"></script>

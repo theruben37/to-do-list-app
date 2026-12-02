@@ -11,7 +11,25 @@ const progressCount = document.querySelector("#progressCount");
 const themeToggle = document.querySelector("#themeToggle");
 const todayDate = document.querySelector("#todayDate");
 
-let tasks = loadTasks();
+const storageStatus = document.querySelector("#storageStatus");
+const addTaskButton = taskForm.querySelector("button");
+const accountPanel = document.querySelector("#accountPanel");
+const accountForm = document.querySelector("#accountForm");
+const accountTitle = document.querySelector("#accountTitle");
+const accountSubmit = document.querySelector("#accountSubmit");
+const accountMode = document.querySelector("#accountMode");
+const usernameInput = document.querySelector("#username");
+const passwordInput = document.querySelector("#password");
+const accountStatus = document.querySelector("#accountStatus");
+const sessionStatus = document.querySelector("#sessionStatus");
+const taskWorkspace = document.querySelector("#taskWorkspace");
+const activeUsername = document.querySelector("#activeUsername");
+const signOut = document.querySelector("#signOut");
+const importTasks = document.querySelector("#importTasks");
+let creatingAccount = false;
+let tasks = [];
+let ready = false;
+let pending = false;
 
 function loadTasks() {
   try {
@@ -36,14 +54,162 @@ function loadTasks() {
   }
 }
 
-function saveTasks() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+async function request(path, operation) {
+  const response = await fetch(path, operation && {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(operation),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const error = new Error(body.error || "Could not reach Taskly. Please try again.");
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
 }
+
+function showSignedOut(message = "") {
+  ready = false;
+  tasks = [];
+  render();
+  taskInput.value = "";
+  activeUsername.textContent = "";
+  storageStatus.textContent = "";
+  taskWorkspace.hidden = true;
+  accountPanel.hidden = false;
+  accountStatus.textContent = message;
+}
+
+async function saveTaskChange(operation) {
+  if (!ready || pending) {
+    return false;
+  }
+  pending = true;
+  addTaskButton.disabled = true;
+  signOut.disabled = true;
+  importTasks.disabled = true;
+  storageStatus.textContent = "";
+  try {
+    tasks = await request("/api/tasks", operation);
+    render();
+    return true;
+  } catch (error) {
+    if (error.status === 401) {
+      showSignedOut("Your session expired. Sign in again.");
+    } else {
+      storageStatus.textContent = "Could not save your change. Please try again.";
+    }
+    return false;
+  } finally {
+    pending = false;
+    addTaskButton.disabled = false;
+    signOut.disabled = false;
+    importTasks.disabled = false;
+  }
+}
+
+async function showBoard(username) {
+  accountPanel.hidden = true;
+  taskWorkspace.hidden = false;
+  activeUsername.textContent = username;
+  importTasks.hidden = loadTasks().length === 0;
+  signOut.disabled = true;
+  addTaskButton.disabled = true;
+  try {
+    tasks = await request("/api/tasks");
+    ready = true;
+    addTaskButton.disabled = false;
+    render();
+  } catch (error) {
+    if (error.status === 401) {
+      showSignedOut("Your session expired. Sign in again.");
+    } else {
+      storageStatus.textContent = "Could not load tasks. Reload this page to try again.";
+    }
+  } finally {
+    signOut.disabled = false;
+  }
+}
+
+async function initializeSession() {
+  try {
+    const { username } = await request("/api/session");
+    sessionStatus.textContent = "";
+    if (username) {
+      await showBoard(username);
+    } else {
+      showSignedOut();
+    }
+  } catch {
+    sessionStatus.textContent = "Could not connect. Start the Taskly server and reload this page.";
+  }
+}
+
+function setAccountMode(signup) {
+  creatingAccount = signup;
+  accountTitle.textContent = creatingAccount ? "Create an account" : "Sign in";
+  accountSubmit.textContent = creatingAccount ? "Create account" : "Sign in";
+  accountMode.textContent = creatingAccount ? "Back to sign in" : "Create an account";
+  passwordInput.autocomplete = creatingAccount ? "new-password" : "current-password";
+  accountStatus.textContent = "";
+}
+
+accountMode.addEventListener("click", () => setAccountMode(!creatingAccount));
+
+accountForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (accountSubmit.disabled) return;
+  accountSubmit.disabled = true;
+  accountMode.disabled = true;
+  accountStatus.textContent = "";
+  try {
+    const { username } = await request("/api/session", {
+      action: creatingAccount ? "signup" : "login",
+      username: usernameInput.value,
+      password: passwordInput.value,
+    });
+    passwordInput.value = "";
+    setAccountMode(false);
+    await showBoard(username);
+  } catch (error) {
+    accountStatus.textContent = error.message;
+  } finally {
+    accountSubmit.disabled = false;
+    accountMode.disabled = false;
+  }
+});
+
+signOut.addEventListener("click", async () => {
+  const wasReady = ready;
+  signOut.disabled = true;
+  ready = false;
+  addTaskButton.disabled = true;
+  try {
+    await request("/api/session", { action: "logout" });
+    showSignedOut();
+    usernameInput.focus();
+  } catch {
+    ready = wasReady;
+    addTaskButton.disabled = !ready;
+    storageStatus.textContent = "Could not sign out. Please try again.";
+  } finally {
+    signOut.disabled = false;
+  }
+});
+
+importTasks.addEventListener("click", async () => {
+  const savedTasks = loadTasks();
+  if (savedTasks.length && await saveTaskChange({ action: "import", tasks: savedTasks })) {
+    localStorage.removeItem(STORAGE_KEY);
+    importTasks.hidden = true;
+  }
+});
 
 function escapeHtml(value) {
   const element = document.createElement("div");
   element.textContent = value;
-  return element.innerHTML;
+  return element.innerHTML.replaceAll('"', "&quot;");
 }
 
 function render() {
@@ -88,9 +254,7 @@ function moveTask(id, status) {
     return;
   }
 
-  task.status = status;
-  saveTasks();
-  render();
+  saveTaskChange({ action: "move", id, status });
 }
 
 function setTheme(theme) {
@@ -103,7 +267,7 @@ function setTheme(theme) {
   localStorage.setItem(THEME_KEY, theme);
 }
 
-taskForm.addEventListener("submit", (event) => {
+taskForm.addEventListener("submit", async (event) => {
   event.preventDefault();
 
   const text = taskInput.value.trim();
@@ -112,18 +276,19 @@ taskForm.addEventListener("submit", (event) => {
     return;
   }
 
-  tasks.unshift({
+  const task = {
     id: crypto.randomUUID
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     text,
     status: "todo",
-  });
-
-  taskInput.value = "";
-  saveTasks();
-  render();
-  taskInput.focus();
+  };
+  if (await saveTaskChange({ action: "add", task })) {
+    if (taskInput.value.trim() === text) {
+      taskInput.value = "";
+    }
+    taskInput.focus();
+  }
 });
 
 board.addEventListener("click", (event) => {
@@ -132,9 +297,7 @@ board.addEventListener("click", (event) => {
   }
 
   const card = event.target.closest(".task-card");
-  tasks = tasks.filter((task) => task.id !== card.dataset.id);
-  saveTasks();
-  render();
+  saveTaskChange({ action: "delete", id: card.dataset.id });
 });
 
 board.addEventListener("dragstart", (event) => {
@@ -191,9 +354,7 @@ themeToggle.addEventListener("click", () => {
 });
 
 clearCompletedButton.addEventListener("click", () => {
-  tasks = tasks.filter((task) => task.status !== "done");
-  saveTasks();
-  render();
+  saveTaskChange({ action: "clearCompleted" });
 });
 
 todayDate.dateTime = new Date().toISOString().slice(0, 10);
@@ -204,4 +365,4 @@ todayDate.textContent = new Intl.DateTimeFormat(undefined, {
 }).format(new Date());
 
 setTheme(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light");
-render();
+initializeSession();
